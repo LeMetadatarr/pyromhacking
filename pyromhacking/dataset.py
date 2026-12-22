@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from typing import Dict, Iterator, List, Optional
 
 from pyromhacking import hacks as _hacks
@@ -63,14 +64,17 @@ def iter_rows(config: str, *, limit: Optional[int] = None,
 def export_jsonl(config: str, path: str, *, limit: Optional[int] = None,
                  start: int = 1, max_pages: Optional[int] = None,
                  verbose: bool = False) -> int:
-    """Stream *config* rows to a JSONL file. Returns the row count written."""
+    """Stream *config* rows to a JSONL file. Returns the row count written.
+
+    A failed export leaves an old file at *path* as it was."""
     written = 0
-    with open(path, "w", encoding="utf-8") as fh:
+    with open(f"{path}.part", "w", encoding="utf-8") as fh:
         for row in iter_rows(config, limit=limit, start=start, max_pages=max_pages):
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
             written += 1
             if verbose and written % 25 == 0:
                 print(f"  {config}: {written} rows")
+    os.replace(f"{path}.part", path)
     if verbose:
         print(f"wrote {written} {config} rows -> {path}")
     return written
@@ -80,8 +84,6 @@ def export_all(out_dir: str, *, limit: Optional[int] = None,
                max_pages: Optional[int] = None,
                verbose: bool = True) -> Dict[str, int]:
     """Export every config into ``{out_dir}/<config>.jsonl``. Returns counts."""
-    import os
-
     os.makedirs(out_dir, exist_ok=True)
     counts: Dict[str, int] = {}
     for config in CONFIGS:
