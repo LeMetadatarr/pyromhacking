@@ -17,6 +17,8 @@ from pyromhacking import transport
 from pyromhacking._parse import (
     NotFoundError,
     SearchResultPage,
+    UnexpectedPageError,
+    is_last_page,
     parse_entry,
     parse_listing,
     parse_search_results,
@@ -56,25 +58,35 @@ def iter_ids(section: str, *, start: int = 1,
              max_pages: Optional[int] = None) -> Iterator[str]:
     """Yield entry ids across consecutive listing pages of *section*.
 
-    Stops when a page yields no ids or after *max_pages* pages.
+    Stops at the last page, when a page gives no new id, or after *max_pages* pages.
 
     Args:
         section: one of :data:`SECTIONS`.
         start: first listing page (1-based).
-        max_pages: cap on pages walked; ``None`` walks until an empty page.
+        max_pages: cap on pages walked; ``None`` walks to the last page.
+
+    Raises:
+        UnexpectedPageError: when a page cannot be read, or gives no new id
+            while it says that more pages follow.
     """
     _check_section(section)
     page = start
     walked = 0
     seen: set = set()
     while max_pages is None or walked < max_pages:
-        ids = list_ids(section, startpage=page)
-        new = [i for i in ids if i not in seen]
+        html = transport.get_html(_listing_path(section, page))
+        new = [i for i in parse_listing(html, section) if i not in seen]
+        last = is_last_page(html)
         if not new:
+            if last is False:
+                raise UnexpectedPageError(
+                    f"{section} listing page {page} has no new id, but is not the last")
             break
         for entry_id in new:
             seen.add(entry_id)
             yield entry_id
+        if last:
+            break
         walked += 1
         page += 1
 

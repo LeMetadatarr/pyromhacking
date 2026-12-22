@@ -9,6 +9,7 @@ FlareSolverr.
 import pytest
 
 from pyromhacking import hacks
+import pyromhacking
 from pyromhacking._parse import NotFoundError, parse_listing_next_page
 from pyromhacking.models import Hack
 
@@ -45,49 +46,53 @@ def test_list_ids_unknown_section():
         hacks.list_ids("bogus")
 
 
+def _site(monkeypatch, pages, total=None):
+    """Serve listing pages of the given ids; *total* adds the results caption."""
+    def get_html(path, params=None, **kwargs):
+        page = int(path.rsplit("=", 1)[1])
+        ids = pages.get(page, [])
+        links = "".join(f'<a href="/hacks/{i}/">x</a>' for i in ids)
+        if total is None:
+            return links or "<p>No results</p>"
+        first = 2 * page - 1
+        return (f"<table><caption>({first} to {first + len(ids) - 1}) of {total} Results"
+                f"</caption></table>{links}")
+
+    monkeypatch.setattr(hacks.transport, "get_html", get_html)
+
+
 def test_iter_ids_walks_multiple_pages(monkeypatch):
     """Three pages of 2 ids each, then an empty page stops the walk."""
-    pages = {
-        1: ["1", "2"],
-        2: ["3", "4"],
-        3: ["5", "6"],
-        4: [],
-    }
-
-    def fake_list_ids(section, *, startpage=1):
-        return pages.get(startpage, [])
-
-    monkeypatch.setattr(hacks, "list_ids", fake_list_ids)
-    ids = list(hacks.iter_ids("hacks"))
-    assert ids == ["1", "2", "3", "4", "5", "6"]
+    _site(monkeypatch, {1: ["1", "2"], 2: ["3", "4"], 3: ["5", "6"]})
+    assert list(hacks.iter_ids("hacks")) == ["1", "2", "3", "4", "5", "6"]
 
 
 def test_iter_ids_respects_max_pages(monkeypatch):
-    pages = {1: ["1"], 2: ["2"], 3: ["3"]}
-    monkeypatch.setattr(
-        hacks, "list_ids", lambda section, *, startpage=1: pages.get(startpage, [])
-    )
-    ids = list(hacks.iter_ids("hacks", max_pages=2))
-    assert ids == ["1", "2"]
+    _site(monkeypatch, {1: ["1"], 2: ["2"], 3: ["3"]})
+    assert list(hacks.iter_ids("hacks", max_pages=2)) == ["1", "2"]
 
 
 def test_iter_ids_resumes_from_start_page(monkeypatch):
-    pages = {5: ["50"], 6: ["60"], 7: []}
-    monkeypatch.setattr(
-        hacks, "list_ids", lambda section, *, startpage=1: pages.get(startpage, [])
-    )
-    ids = list(hacks.iter_ids("hacks", start=5))
-    assert ids == ["50", "60"]
+    _site(monkeypatch, {5: ["50"], 6: ["60"]})
+    assert list(hacks.iter_ids("hacks", start=5)) == ["50", "60"]
 
 
 def test_iter_ids_stops_on_all_duplicate_page(monkeypatch):
     """A page whose ids were already seen ends the walk (loop guard)."""
-    pages = {1: ["1", "2"], 2: ["1", "2"], 3: ["9"]}
-    monkeypatch.setattr(
-        hacks, "list_ids", lambda section, *, startpage=1: pages.get(startpage, [])
-    )
-    ids = list(hacks.iter_ids("hacks"))
-    assert ids == ["1", "2"]
+    _site(monkeypatch, {1: ["1", "2"], 2: ["1", "2"], 3: ["9"]})
+    assert list(hacks.iter_ids("hacks")) == ["1", "2"]
+
+
+def test_iter_ids_stops_at_the_last_page_that_the_caption_names(monkeypatch):
+    _site(monkeypatch, {1: ["1", "2"], 2: ["3", "4"], 3: ["9"]}, total=4)
+    assert list(hacks.iter_ids("hacks")) == ["1", "2", "3", "4"]
+
+
+@pytest.mark.parametrize("second", [["1", "2"], []], ids=["repeated", "no-links"])
+def test_iter_ids_raises_when_a_listing_stops_early(monkeypatch, second):
+    _site(monkeypatch, {1: ["1", "2"], 2: second}, total=8)
+    with pytest.raises(pyromhacking.UnexpectedPageError):
+        list(hacks.iter_ids("hacks"))
 
 
 # ---- get_entry / iter_entries ---------------------------------------------
