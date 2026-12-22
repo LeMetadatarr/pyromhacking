@@ -1,83 +1,43 @@
 # Search
+<!-- agent-hint
+covers: the search calls, their filters and results
+source: pyromhacking/hacks.py, pyromhacking/_parse.py, pyromhacking/models.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: entries.md, dataset.md
+-->
 
-romhacking.net exposes no JSON or AJAX API. All data, including search
-results, is served as HTML pages. The search endpoint is the same URL used
-for ordinary section listing pages, with extra GET parameters for filtering:
+`search_entries(section, title="", author="", game="", platform=0, category=0, startpage=1)` searches one section. `search_hacks`, `search_translations`, `search_utilities` and `search_documents` take the title first and the same filters. You can use the filters together. `platform` and `category` are the numbers that the lists on the site use, and 0 means all.
 
-```
-GET /?page=<section>&title=<query>[&author=<a>][&platform=<id>][&category=<id>][&startpage=<n>]
-```
+## Result page
 
-The response is a full HTML page containing a `<table>` with a caption of the
-form `(X to Y) of Z Results`. Each row corresponds to one entry. The first
-column title-links to the entry detail page (e.g. `/hacks/2796/`), from which
-the numeric id is extracted.
-
-## Using the search API
+A call returns one page with `results`, `total`, `page_from` and `page_to`. You can loop over it and take its length. To read all matches, raise `startpage` until `page_to` reaches `total`.
 
 ```python
-import os
-os.environ["PYROMHACKING_FLARESOLVERR_URL"] = "http://localhost:8191"
+import pyromhacking
+from pyromhacking import transport
 
-from pyromhacking import search_hacks, search_translations, search_utilities, search_documents
+PAGE = """<table><caption>Results (1 to 1) of 1 Results</caption>
+<tr><th>Title</th><th>Released By</th><th>Platform</th><th>Downloads</th></tr>
+<tr><td><a href="/hacks/5/">Sample Hack</a></td><td>Ann</td><td>NES</td><td>1,234</td></tr></table>"""
+transport.get_html = lambda path, params=None: PAGE
 
-# Free-text title search in the hacks section
-page = search_hacks(title="zelda")
-print(f"{page.total} total results, {len(page.results)} on this page")
-
-for r in page.results:
-    print(r.id, r.title, r.platform, r.downloads)
-
-# Translations, paginated
-page2 = search_translations(title="dragon quest", startpage=1)
-
-# Generic interface (any of the four sections)
-from pyromhacking import search_entries
-page3 = search_entries("utilities", title="tile")
+page = pyromhacking.search_hacks("sample", platform=1)
+print(page.total, page.page_from, page.page_to)
+for result in page:
+    print(result.id, result.title, result.platform, result.downloads)
 ```
 
-## SearchResult fields
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | str | Numeric entry id |
-| `section` | str | `hacks` / `translations` / `utilities` / `documents` |
-| `url` | str | Canonical entry URL |
-| `title` | str | Entry title |
-| `released_by` | str | Author / group |
-| `game` | str | Original game title (hacks / translations) |
-| `genre` | str | Genre string |
-| `platform` | str | Console / system |
-| `category` | str | Category label |
-| `status` | str | e.g. `Fully Playable` (translations) |
-| `language` | str | Language code (translations) |
-| `downloads` | int | Download count |
-| `date` | str | Release date string |
-
-Call `get_entry(section, result.id)` to fetch the full detail record (`Hack`,
-`Translation`, `Utility`, or `Document`).
-
-## Pagination
-
-Results are served 20 per page. Use `startpage` to walk pages:
-
-```python
-results = []
-page = 1
-while True:
-    p = search_hacks(title="mario", startpage=page)
-    results.extend(p.results)
-    if p.page_to >= p.total:
-        break
-    page += 1
+```text
+1 1 1
+5 Sample Hack NES 1234
 ```
 
-## No JSON endpoint
+## Result fields
 
-romhacking.net exposes no `api/`, `ajax/`, or JSON-returning endpoint. The
-site uses jQuery UI widgets, but all dynamic content renders server-side and
-returns as HTML. Parsing uses BeautifulSoup against the stable `<table>`
-result grid.
+Each `SearchResult` has `id`, `section`, `url`, `title`, `released_by`, `game`, `genre`, `platform`, `category`, `status`, `language`, `downloads` and `date`. A field is empty when the table of that section has no such column. `downloads` is an `int` or `None`. For all the data of an entry, call `get_entry(result.section, result.id)`.
+
+No match gives `total` 0 and an empty `results`. A page without results that does not say that there are none raises `pyromhacking.UnexpectedPageError`. For request errors, see [Errors](entries.md#errors). They differ with and without FlareSolverr.
 
 ---
-[← Listing & fetch](listing.md) · [Home](../README.md) · [Cross-reference ids →](ids.md)
+[← Fetch and list entries](entries.md) · [Home](index.md) · [Next →](dataset.md)
