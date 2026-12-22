@@ -38,6 +38,8 @@ version = { attr = "pyromhacking.version.__version__" }
 include = ["pyromhacking*"]
 
 [tool.pytest.ini_options]
+# Live tests are off by default. Run them with: pytest -m live
+addopts = "-m 'not live'"
 markers = [
     "live: hits romhacking.net over the network (needs FlareSolverr); deselect with -m 'not live'",
 ]
