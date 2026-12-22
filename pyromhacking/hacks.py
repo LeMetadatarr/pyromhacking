@@ -17,9 +17,11 @@ from pyromhacking import transport
 from pyromhacking._parse import (
     NotFoundError,
     SearchResultPage,
+    UnexpectedPageError,
     parse_entry,
     parse_listing,
     parse_search_results,
+    results_range,
 )
 from pyromhacking.models import Document, Hack, Translation, Utility
 
@@ -56,27 +58,54 @@ def iter_ids(section: str, *, start: int = 1,
              max_pages: Optional[int] = None) -> Iterator[str]:
     """Yield entry ids across consecutive listing pages of *section*.
 
-    Stops when a page yields no ids or after *max_pages* pages.
+    Stops at the last page, when a page gives no new id, or after *max_pages* pages.
 
     Args:
         section: one of :data:`SECTIONS`.
         start: first listing page (1-based).
-        max_pages: cap on pages walked; ``None`` walks until an empty page.
+        max_pages: cap on pages walked; ``None`` walks to the last page.
+
+    Raises:
+        UnexpectedPageError: when a page cannot be read, or the walk ends with
+            fewer entries than the last page with entries stated.
     """
     _check_section(section)
     page = start
     walked = 0
     seen: set = set()
+    twice = 0  # ids that stand on two pages
+    first = total = added = None  # as the pages with entries state them
     while max_pages is None or walked < max_pages:
-        ids = list_ids(section, startpage=page)
+        html = transport.get_html(_listing_path(section, page))
+        ids = parse_listing(html, section)
+        stated = results_range(html)
+        if ids and stated:
+            if first is None:
+                first, added = stated[0], -stated[2]
+            total = stated[2]
         new = [i for i in ids if i not in seen]
-        if not new:
-            break
+        twice += len(ids) - len(new)
+        if not new and stated and stated[1] < stated[2]:
+            raise UnexpectedPageError(
+                f"{section} listing page {page} has no new id, but is not the last")
         for entry_id in new:
             seen.add(entry_id)
             yield entry_id
         walked += 1
         page += 1
+        if not new or (stated and stated[1] >= stated[2]):
+            break
+    else:
+        return  # max_pages
+    if total is None:
+        return
+    # An entry added during the walk moves one to the next page, and raises
+    # the total: only that many entries are rightly seen twice.
+    short = total - first + 1 - len(seen) - min(twice, max(0, added + total))
+    if short > 0:
+        raise UnexpectedPageError(
+            f"{section} listing stopped at page {page - 1} with {len(seen)} of "
+            f"{total - first + 1} entries")
 
 
 def get_entry(section: str, entry_id: str):

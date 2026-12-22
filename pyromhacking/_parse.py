@@ -38,19 +38,52 @@ class NotFoundError(Exception):
     """Raised when an entry id does not exist (RHDN 'Error Encountered!')."""
 
 
+class UnexpectedPageError(RuntimeError):
+    """A page from which the asked data cannot be read."""
+
+
 def _soup(html: str) -> BeautifulSoup:
     return BeautifulSoup(html, "html.parser")
 
 
 def is_error_page(soup: BeautifulSoup) -> bool:
-    """True if the page is the RHDN 'does not exist' error placeholder."""
+    """True if the page is the RHDN 'does not exist' error placeholder.
+
+    Only the site's own "Error Encountered" bar counts: a block page can use
+    the same words in its text.
+    """
     if _entry_table(soup) is not None:
         return False
-    for bar in soup.find_all(class_="topbar"):
-        if "error encountered" in bar.get_text(strip=True).lower():
-            return True
-    text = soup.get_text(" ").lower()
-    return "error encountered" in text or "does not exist" in text
+    return any("error encountered" in bar.get_text(strip=True).lower()
+               for bar in soup.find_all(class_="topbar"))
+
+
+def _results_caption(soup: BeautifulSoup) -> Optional[Tuple[int, int, int]]:
+    """(from, to, total) of the caption ``(X to Y) of Z Results``."""
+    for cap in soup.find_all("caption"):
+        m = re.search(r"(?:\((\d+)\s+to\s+(\d+)\)\s+of\s+)?(\d+)\s+Results", cap.get_text())
+        if m:
+            return int(m.group(1) or 0), int(m.group(2) or 0), int(m.group(3))
+    return None
+
+
+def results_range(html: str) -> Optional[Tuple[int, int, int]]:
+    """(from, to, total) that a listing page states, or None."""
+    return _results_caption(_soup(html))
+
+
+def _check_empty(soup: BeautifulSoup, what: str) -> None:
+    """Raise unless a page without results says that there are none."""
+    caption = _results_caption(soup)
+    if caption:
+        page_from, _, total = caption
+        if total == 0 or page_from > total:
+            return
+    elif "no results" in soup.get_text(" ").lower():
+        return
+    raise UnexpectedPageError(
+        f"no {what} read: nothing matches, the site blocked the request, "
+        "or the page layout changed")
 
 
 def _entry_table(soup: BeautifulSoup):
@@ -216,6 +249,10 @@ def _game(soup: BeautifulSoup) -> Tuple[str, str]:
 def _common(soup: BeautifulSoup, section: str, entry_id: str) -> dict:
     rows = _info_rows(soup)
     title, subtitle = _title_and_subtitle(soup)
+    if _entry_table(soup) is None or not title:
+        raise UnexpectedPageError(
+            f"no entry read for {section}/{entry_id}: the site blocked the request, "
+            "or the page layout changed")
     game, game_url = _game(soup)
     if not game:
         game = subtitle
@@ -335,6 +372,8 @@ def parse_listing(html: str, section: str) -> List[str]:
         if m and m.group(1) not in seen:
             seen.add(m.group(1))
             ids.append(m.group(1))
+    if not ids:
+        _check_empty(soup, f"{section} listing")
     return ids
 
 
@@ -353,19 +392,13 @@ def parse_search_results(html: str, section: str) -> "SearchResultPage":
     table = soup.find("table")
     results: List[SearchResult] = []
     total = page_from = page_to = 0
+    caption = _results_caption(soup)
+    if caption:
+        page_from, page_to, total = caption
 
-    if not table:
-        return SearchResultPage(results=results, total=total,
-                                page_from=page_from, page_to=page_to)
-
-    cap = table.find("caption")
-    if cap:
-        m = re.search(r"\((\d+)\s+to\s+(\d+)\)\s+of\s+(\d+)", cap.get_text())
-        if m:
-            page_from, page_to, total = int(m.group(1)), int(m.group(2)), int(m.group(3))
-
-    rows = table.find_all("tr")
+    rows = table.find_all("tr") if table else []
     if not rows:
+        _check_empty(soup, f"{section} search result")
         return SearchResultPage(results=results, total=total,
                                 page_from=page_from, page_to=page_to)
 
@@ -418,6 +451,8 @@ def parse_search_results(html: str, section: str) -> "SearchResultPage":
             date=_cell(cells, "date"),
         ))
 
+    if not results:
+        _check_empty(soup, f"{section} search result")
     return SearchResultPage(results=results, total=total,
                             page_from=page_from, page_to=page_to)
 
