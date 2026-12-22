@@ -95,6 +95,37 @@ def test_iter_ids_raises_when_a_listing_stops_early(monkeypatch, second):
         list(hacks.iter_ids("hacks"))
 
 
+@pytest.mark.parametrize("second", [
+    "<table><caption>0 Results</caption></table>",
+    "<p>Access denied: no results for your address</p>",
+    '<table><caption>(3 to 4) of 6 Results</caption></table><a href="/hacks/3/">x</a>'
+    '<a href="/hacks/4/">x</a>',
+], ids=["zero", "block", "short"])
+def test_iter_ids_compares_with_the_total_of_the_pages_read(monkeypatch, second):
+    pages = [
+        '<table><caption>(1 to 2) of 6 Results</caption></table>'
+        '<a href="/hacks/1/">x</a><a href="/hacks/2/">x</a>',
+        second,
+        "<table><caption>0 Results</caption></table>",
+    ]
+    monkeypatch.setattr(hacks.transport, "get_html",
+                        lambda path, **kw: pages[int(path.rsplit("=", 1)[1]) - 1])
+    with pytest.raises(pyromhacking.UnexpectedPageError, match="of 6 entries"):
+        list(hacks.iter_ids("hacks"))
+
+
+def test_iter_ids_allows_an_entry_on_two_pages_and_a_new_total(monkeypatch):
+    """An entry added during the walk moves one entry to the next page."""
+    def page(first, to, total, *ids):
+        links = "".join(f'<a href="/hacks/{i}/">x</a>' for i in ids)
+        return f"<table><caption>({first} to {to}) of {total} Results</caption></table>{links}"
+
+    pages = [page(1, 2, 4, 1, 2), page(3, 4, 5, 2, 3), page(5, 5, 5, 4)]
+    monkeypatch.setattr(hacks.transport, "get_html",
+                        lambda path, **kw: pages[int(path.rsplit("=", 1)[1]) - 1])
+    assert list(hacks.iter_ids("hacks")) == ["1", "2", "3", "4"]
+
+
 # ---- get_entry / iter_entries ---------------------------------------------
 
 

@@ -47,14 +47,15 @@ def _soup(html: str) -> BeautifulSoup:
 
 
 def is_error_page(soup: BeautifulSoup) -> bool:
-    """True if the page is the RHDN 'does not exist' error placeholder."""
+    """True if the page is the RHDN 'does not exist' error placeholder.
+
+    Only the site's own "Error Encountered" bar counts: a block page can use
+    the same words in its text.
+    """
     if _entry_table(soup) is not None:
         return False
-    for bar in soup.find_all(class_="topbar"):
-        if "error encountered" in bar.get_text(strip=True).lower():
-            return True
-    text = soup.get_text(" ").lower()
-    return "error encountered" in text or "does not exist" in text
+    return any("error encountered" in bar.get_text(strip=True).lower()
+               for bar in soup.find_all(class_="topbar"))
 
 
 def _results_caption(soup: BeautifulSoup) -> Optional[Tuple[int, int, int]]:
@@ -66,10 +67,9 @@ def _results_caption(soup: BeautifulSoup) -> Optional[Tuple[int, int, int]]:
     return None
 
 
-def is_last_page(html: str) -> Optional[bool]:
-    """Whether a listing page is the last one; None if the page does not say."""
-    caption = _results_caption(_soup(html))
-    return caption[1] >= caption[2] if caption else None
+def results_range(html: str) -> Optional[Tuple[int, int, int]]:
+    """(from, to, total) that a listing page states, or None."""
+    return _results_caption(_soup(html))
 
 
 def _check_empty(soup: BeautifulSoup, what: str) -> None:

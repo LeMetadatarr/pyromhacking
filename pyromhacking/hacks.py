@@ -18,10 +18,10 @@ from pyromhacking._parse import (
     NotFoundError,
     SearchResultPage,
     UnexpectedPageError,
-    is_last_page,
     parse_entry,
     parse_listing,
     parse_search_results,
+    results_range,
 )
 from pyromhacking.models import Document, Hack, Translation, Utility
 
@@ -66,29 +66,37 @@ def iter_ids(section: str, *, start: int = 1,
         max_pages: cap on pages walked; ``None`` walks to the last page.
 
     Raises:
-        UnexpectedPageError: when a page cannot be read, or gives no new id
-            while it says that more pages follow.
+        UnexpectedPageError: when a page cannot be read, or the walk ends with
+            fewer entries than the last page with entries stated.
     """
     _check_section(section)
     page = start
     walked = 0
     seen: set = set()
+    rows = 0  # ids read, with those that stand on two pages
+    first = total = None  # as the pages with entries state them
     while max_pages is None or walked < max_pages:
         html = transport.get_html(_listing_path(section, page))
-        new = [i for i in parse_listing(html, section) if i not in seen]
-        last = is_last_page(html)
-        if not new:
-            if last is False:
-                raise UnexpectedPageError(
-                    f"{section} listing page {page} has no new id, but is not the last")
-            break
+        ids = parse_listing(html, section)
+        stated = results_range(html)
+        if ids and stated:
+            first = first or stated[0]
+            total = stated[2]
+        rows += len(ids)
+        new = [i for i in ids if i not in seen]
         for entry_id in new:
             seen.add(entry_id)
             yield entry_id
-        if last:
-            break
         walked += 1
         page += 1
+        if not new or (stated and stated[1] >= stated[2]):
+            break
+    else:
+        return  # max_pages
+    if total is not None and rows < total - first + 1:
+        raise UnexpectedPageError(
+            f"{section} listing stopped at page {page - 1} with {rows} of "
+            f"{total - first + 1} entries")
 
 
 def get_entry(section: str, entry_id: str):

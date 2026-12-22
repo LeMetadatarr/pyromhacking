@@ -28,6 +28,12 @@ def test_a_page_without_an_entry_raises(section, page):
     _raises(lambda: parse_entry(PAGES[page], section, "1"))
 
 
+@pytest.mark.parametrize("section", hacks.SECTIONS)
+def test_a_block_page_that_says_does_not_exist_is_not_a_missing_entry(section):
+    page = "<html><body><p>Access denied: this resource does not exist. Error encountered.</p></body></html>"
+    _raises(lambda: parse_entry(page, section, "1"))
+
+
 def test_an_entry_table_without_a_title_raises():
     _raises(lambda: parse_entry("<div class='newsitem'><table class='entryinfo'></table></div>",
                                 "hacks", "1"))
