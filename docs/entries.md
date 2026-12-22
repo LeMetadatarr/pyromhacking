@@ -29,16 +29,18 @@ The four sections are `hacks`, `translations`, `utilities` and `documents`. Each
 | `iter_entries(section, start=1, max_pages=None)` | One record for each of these ids |
 | `crawl(sections=None, seen=None, max_entries=0)` | One `dict` for each entry, by default of hacks and translations |
 
-`iter_ids` skips an id that it already gave, and stops at the first page with no new id. Set `max_pages`: without it, the walk covers the whole section. `iter_entries` skips an id whose page says that the entry does not exist. Each record costs one more request.
+`iter_ids` skips an id that it already gave. It stops at the last page that the site names, or at a page with no new id. When a page has no new id but says that more pages follow, it raises `UnexpectedPageError`. It also raises it when the walk ends with fewer ids than the site states. Set `max_pages`: without it, the walk covers the whole section. `iter_entries` skips an id whose page says that the entry does not exist. Each record costs one more request.
 
-`crawl` drops an entry when an earlier section gave the same id ([issue 12](https://github.com/LeMetadatarr/pyromhacking/issues/12)). Call `iter_entries` once for each section to get them all.
+`crawl` gives each entry once. Its `seen` set holds `"<section>/<id>"` keys, so a later call with the same set skips those entries.
 
 ```python
 import pyromhacking
 from pyromhacking import transport
 
-pages = {1: '<a href="/hacks/1/">a</a><a href="/hacks/2/">b</a>', 2: '<a href="/hacks/2/">b</a><a href="/hacks/3/">c</a>'}
-transport.get_html = lambda path, params=None: pages.get(int(path.rsplit("=", 1)[1]), "")
+caption = "<table><caption>Results ({} to {}) of 3 Results</caption></table>"
+pages = {1: caption.format(1, 2) + '<a href="/hacks/1/">a</a><a href="/hacks/2/">b</a>',
+         2: caption.format(3, 3) + '<a href="/hacks/3/">c</a>'}
+transport.get_html = lambda path, params=None: pages[int(path.rsplit("=", 1)[1])]
 
 print(list(pyromhacking.iter_ids("hacks")))
 ```
@@ -54,9 +56,10 @@ print(list(pyromhacking.iter_ids("hacks")))
 | The page says that the entry does not exist | `pyromhacking.NotFoundError` |
 | HTTP error, 404 included | `requests.HTTPError` |
 | A bot challenge page | `RuntimeError` |
+| A page from which the data cannot be read | `pyromhacking.UnexpectedPageError`, a `RuntimeError` |
 | A section name that is not one of the four | `ValueError` |
 
-A page that loads but has no entry table gives a record with empty fields and no error ([issue 13](https://github.com/LeMetadatarr/pyromhacking/issues/13)). A listing page with no entry links gives `[]`.
+An entry page without an entry table or a title raises `UnexpectedPageError`. A listing page with no entry links gives `[]` only when the page says that it has no results, and raises if not.
 
 ```python
 import pyromhacking
@@ -78,7 +81,7 @@ hacks/999999 does not exist
 
 The client waits 2 seconds between requests. `pyromhacking.set_delay(seconds)` changes the delay for the whole process.
 
-All requests use one session, a `requests.Session` subclass from `unblock_requests`. `transport.get_session()` returns it: set `timeout` (seconds) or `proxies` there. The session also reads `HTTP_PROXY` and `HTTPS_PROXY`. `pyromhacking.reset_session()` drops it, so that the next call reads the environment again.
+Each request has a timeout of 60 seconds. A `timeout` that you set on the session replaces it. All requests use one session, a `requests.Session` subclass from `unblock_requests`. `transport.get_session()` returns it: set `timeout` or `proxies` there. The session also reads `HTTP_PROXY` and `HTTPS_PROXY`. `pyromhacking.reset_session()` drops it, so that the next call reads the environment again.
 
 ## Solver and archive
 

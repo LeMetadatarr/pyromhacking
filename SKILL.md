@@ -24,7 +24,7 @@ See [Search](docs/search.md) and [Fetch and list entries](docs/entries.md).
 ## Errors
 
 - `RuntimeError` or `requests.HTTPError` means that the site did not answer. Do not say that there is no match.
-- A record with an empty `title` is not a real entry. Tell the user that the page was not readable.
+- `UnexpectedPageError` means that the page was not readable. Tell the user that, and not that there is no match.
 
 ## Speak the results
 

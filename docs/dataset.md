@@ -61,7 +61,7 @@ pyromhacking-dataset all --out romhacking_dataset --limit 5 --max-pages 1 --quie
 
 `all` writes one file for each section into the folder of `--out`. A row is `as_dict` of the record plus `xref`, the external ID dict. From Python, use `dataset.iter_rows(section, limit=None)`, `dataset.export_jsonl(section, path, limit=None)` or `dataset.export_all(folder)`.
 
-An export overwrites its file, and it cannot continue a stopped run. Each row costs one request, plus the listing pages. Without `--limit` or `--max-pages` it walks the whole section.
+An export writes to `<path>.part` and replaces the file when it ends, so a failed export keeps the old file and leaves the `.part` file. It cannot continue a stopped run. Each row costs one request, plus the listing pages. Without `--limit` or `--max-pages` it walks the whole section.
 
 ---
 [← Search](search.md) · [Home](index.md)
