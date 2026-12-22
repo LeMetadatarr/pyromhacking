@@ -24,28 +24,19 @@ skeleton, so a single parser and a single listing module cover all four.
 | `examples/` | runnable scripts |
 | `tests/` | offline fixture tests + a live smoke test (`-m live`) |
 
-## Hard rules
+## Rules
 
-- **FlareSolverr is mandatory.** All HTTP goes through `transport`; never add a
-  bare `requests`/`curl_cffi` path. The endpoint is `PYROMHACKING_FLARESOLVERR_URL`.
-- Keep the parser **page-structure tolerant**: RHDN reuses the
-  `newsitem`/`topbar` skeleton for sidebar chrome, so the content entry is
-  identified as the `newsitem` wrapping the `entryinfo` table — not the first one.
-- New fields go on the model **and** its `.as_dict`, the matching `*_to_extra`
-  converter in `ids.py`, and `docs/models.md`.
-- Be polite: respect the transport throttle; bulk crawls are homelab jobs.
+- All HTTP goes through `transport.get_html`.
+- The sidebar of the site uses the same `newsitem` and `topbar` classes as an entry, so the parser takes the `newsitem` around the `entryinfo` table.
+- A new field goes on the model, its `as_dict`, the `*_to_extra` converter in `ids.py` and `docs/dataset.md`.
+- Never edit `pyromhacking/version.py` or `CHANGELOG.md`. The release workflows write them.
 
-## Testing
+## Tests
 
 ```bash
 pytest -m "not live"
-PYROMHACKING_FLARESOLVERR_URL=http://localhost:8191 pytest -m live
 ```
 
-Offline fixtures live in `tests/fixtures/`. Re-capture them with the transport
-when the site markup changes; keep one fixture per section.
+Tests marked `live` use the network and need `PYROMHACKING_FLARESOLVERR_URL`. The offline pages are in `tests/fixtures/`.
 
-## TODO
-
-CI wiring (`gh-automations` reusable workflows) is intentionally absent — see
-[TODO.md](TODO.md).
+The examples of the README and `docs/` are checked by the shared checker in [LeMetadatarr/.github](https://github.com/LeMetadatarr/.github). CI calls it in `.github/workflows/docs.yml`.
