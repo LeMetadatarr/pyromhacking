@@ -91,7 +91,9 @@ def get_html(path: str, params: Optional[dict] = None, **kwargs: Any) -> str:
     """
     _throttle()
     url = path if path.startswith("http") else f"{BASE_URL}{path}"
-    kwargs.setdefault("timeout", 60)
-    resp = get_session().get(url, params=params, **kwargs)
+    session = get_session()
+    # a timeout that the caller set on the session applies
+    kwargs.setdefault("timeout", getattr(session, "timeout", None) or 60)
+    resp = session.get(url, params=params, **kwargs)
     resp.raise_for_status()
     return resp.text

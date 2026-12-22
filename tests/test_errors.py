@@ -64,6 +64,8 @@ def test_every_request_has_a_timeout(monkeypatch):
     calls = []
 
     class Session:
+        timeout = None
+
         def get(self, url, **kwargs):
             calls.append(kwargs)
             response = requests.Response()
@@ -73,7 +75,9 @@ def test_every_request_has_a_timeout(monkeypatch):
     monkeypatch.setattr(transport, "get_session", Session)
     monkeypatch.setattr(transport, "_min_delay", 0.0)
     transport.get_html("/hacks/1/")
-    assert calls[0]["timeout"]
+    Session.timeout = 5
+    transport.get_html("/hacks/1/")
+    assert [c["timeout"] for c in calls] == [60, 5]
 
 
 def test_a_failed_export_keeps_the_old_file(tmp_path, monkeypatch, hack_html):
