@@ -114,6 +114,23 @@ def test_iter_ids_compares_with_the_total_of_the_pages_read(monkeypatch, second)
         list(hacks.iter_ids("hacks"))
 
 
+@pytest.mark.parametrize("pages", [
+    [(1, 2, 4, "12"), (1, 2, 4, "12")],
+    [(1, 2, 6, "12"), (3, 4, 6, "34"), (3, 4, 6, "34")],
+    [(1, 2, 6, "12"), (3, 4, 6, "34"), (1, 2, 6, "12")],
+    [(1, 2, 6, "12"), (3, 4, 6, "34"), (5, 6, 6, "34")],
+], ids=["first-again", "second-again", "first-as-third", "repeat-that-claims-last"])
+def test_iter_ids_raises_when_a_page_is_repeated(monkeypatch, pages):
+    def get_html(path, **kwargs):
+        first, to, total, ids = pages[int(path.rsplit("=", 1)[1]) - 1]
+        links = "".join(f'<a href="/hacks/{i}/">x</a>' for i in ids)
+        return f"<table><caption>({first} to {to}) of {total} Results</caption></table>{links}"
+
+    monkeypatch.setattr(hacks.transport, "get_html", get_html)
+    with pytest.raises(pyromhacking.UnexpectedPageError):
+        list(hacks.iter_ids("hacks"))
+
+
 def test_iter_ids_allows_an_entry_on_two_pages_and_a_new_total(monkeypatch):
     """An entry added during the walk moves one entry to the next page."""
     def page(first, to, total, *ids):

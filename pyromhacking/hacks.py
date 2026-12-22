@@ -73,17 +73,21 @@ def iter_ids(section: str, *, start: int = 1,
     page = start
     walked = 0
     seen: set = set()
-    rows = 0  # ids read, with those that stand on two pages
-    first = total = None  # as the pages with entries state them
+    twice = 0  # ids that stand on two pages
+    first = total = added = None  # as the pages with entries state them
     while max_pages is None or walked < max_pages:
         html = transport.get_html(_listing_path(section, page))
         ids = parse_listing(html, section)
         stated = results_range(html)
         if ids and stated:
-            first = first or stated[0]
+            if first is None:
+                first, added = stated[0], -stated[2]
             total = stated[2]
-        rows += len(ids)
         new = [i for i in ids if i not in seen]
+        twice += len(ids) - len(new)
+        if not new and stated and stated[1] < stated[2]:
+            raise UnexpectedPageError(
+                f"{section} listing page {page} has no new id, but is not the last")
         for entry_id in new:
             seen.add(entry_id)
             yield entry_id
@@ -93,9 +97,14 @@ def iter_ids(section: str, *, start: int = 1,
             break
     else:
         return  # max_pages
-    if total is not None and rows < total - first + 1:
+    if total is None:
+        return
+    # An entry added during the walk moves one to the next page, and raises
+    # the total: only that many entries are rightly seen twice.
+    short = total - first + 1 - len(seen) - min(twice, max(0, added + total))
+    if short > 0:
         raise UnexpectedPageError(
-            f"{section} listing stopped at page {page - 1} with {rows} of "
+            f"{section} listing stopped at page {page - 1} with {len(seen)} of "
             f"{total - first + 1} entries")
 
 
