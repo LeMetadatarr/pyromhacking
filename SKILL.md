@@ -23,7 +23,7 @@ See [Search](docs/search.md) and [Fetch and list entries](docs/entries.md).
 
 ## Errors
 
-- `RuntimeError` or `requests.HTTPError` means that the site did not answer. Do not say that there is no match.
+- `RuntimeError`, `requests.HTTPError` or `requests.ConnectionError` means that the site did not answer. Do not say that there is no match.
 - `UnexpectedPageError` means that the page was not readable. Tell the user that, and not that there is no match.
 
 ## Speak the results

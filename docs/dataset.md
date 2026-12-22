@@ -22,7 +22,7 @@ All four records have these fields.
 | `files` | `list[DownloadFile]` with `label` and `url` |
 | `credits` | `list[Credit]` with `contributor`, `contribution` and `listed_credit` |
 
-A text field that the page does not have is `""`. A file `url` is the link as the page writes it, which can be a path without the host. `console` is another name for `system`.
+A text field that the page does not have is `""`, but `game` is an exception. `game` then holds the subtitle, or the title for the three other sections. A file `url` is the link as the page writes it, which can be a path without the host. `console` is another name for `system`.
 
 | Record | Added fields |
 | :--- | :--- |

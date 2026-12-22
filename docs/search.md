@@ -37,7 +37,7 @@ for result in page:
 
 Each `SearchResult` has `id`, `section`, `url`, `title`, `released_by`, `game`, `genre`, `platform`, `category`, `status`, `language`, `downloads` and `date`. A field is empty when the table of that section has no such column. `downloads` is an `int` or `None`. For all the data of an entry, call `get_entry(result.section, result.id)`.
 
-No match gives `total` 0 and an empty `results`. A page without results that does not say that there are none raises `pyromhacking.UnexpectedPageError`. An HTTP error raises `requests.HTTPError`, and a bot challenge page raises `RuntimeError`.
+No match gives `total` 0 and an empty `results`. A page without results that does not say that there are none raises `pyromhacking.UnexpectedPageError`. For request errors, see [Errors](entries.md#errors). They differ with and without FlareSolverr.
 
 ---
 [← Fetch and list entries](entries.md) · [Home](index.md) · [Next →](dataset.md)

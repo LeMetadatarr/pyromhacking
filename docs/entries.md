@@ -31,7 +31,7 @@ The four sections are `hacks`, `translations`, `utilities` and `documents`. Each
 
 `iter_ids` skips an id that it already gave. It stops at the last page that the site names, or at a page with no new id. When a page has no new id but says that more pages follow, it raises `UnexpectedPageError`. It also raises it when the walk ends with fewer ids than the site states. Set `max_pages`: without it, the walk covers the whole section. `iter_entries` skips an id whose page says that the entry does not exist. Each record costs one more request.
 
-`crawl` gives each entry once. Its `seen` set holds `"<section>/<id>"` keys, so a later call with the same set skips those entries.
+`crawl` gives each entry once. Its `seen` set holds `"<section>/<id>"` keys, so a later call with the same set skips those entries. It still requests their pages.
 
 ```python
 import pyromhacking
@@ -54,8 +54,11 @@ print(list(pyromhacking.iter_ids("hacks")))
 | Case | What you get |
 | :--- | :--- |
 | The page says that the entry does not exist | `pyromhacking.NotFoundError` |
-| HTTP error, 404 included | `requests.HTTPError` |
-| A bot challenge page | `RuntimeError` |
+| HTTP error, 404 included, without FlareSolverr | `requests.HTTPError` |
+| A bot challenge page, without FlareSolverr | `RuntimeError` |
+| With FlareSolverr, a 404, 503 or challenge page | `pyromhacking.UnexpectedPageError` |
+| FlareSolverr fails to solve the request | `RuntimeError`, or `requests.HTTPError` when the server answers with an HTTP error |
+| No connection | `requests.ConnectionError` |
 | A page from which the data cannot be read | `pyromhacking.UnexpectedPageError`, a `RuntimeError` |
 | A section name that is not one of the four | `ValueError` |
 
@@ -81,7 +84,7 @@ hacks/999999 does not exist
 
 The client waits 2 seconds between requests. `pyromhacking.set_delay(seconds)` changes the delay for the whole process.
 
-Each request has a timeout of 60 seconds. A `timeout` that you set on the session replaces it. All requests use one session, a `requests.Session` subclass from `unblock_requests`. `transport.get_session()` returns it: set `timeout` or `proxies` there. The session also reads `HTTP_PROXY` and `HTTPS_PROXY`. `pyromhacking.reset_session()` drops it, so that the next call reads the environment again.
+A direct request has a timeout of 60 seconds. A `timeout` that you set on the session replaces it. The session timeout does not apply with FlareSolverr. Then `PYROMHACKING_FLARESOLVERR_TIMEOUT` sets the time to solve a request, in milliseconds, default 60000. All requests use one session, a `requests.Session` subclass from `unblock_requests`. `transport.get_session()` returns it: set `timeout` or `proxies` there. The session also reads `HTTP_PROXY` and `HTTPS_PROXY`. `pyromhacking.reset_session()` drops it, so that the next call reads the environment again.
 
 ## Solver and archive
 
