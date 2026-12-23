@@ -82,9 +82,13 @@ def crawl(
         seen = set()
     count = 0
     for section in sections:
-        for entry in iter_entries(section):
-            key = f"{section}/{entry.id}"
+        for entry_id in iter_ids(section):
+            key = f"{section}/{entry_id}"
             if key in seen:
+                continue
+            try:
+                entry = get_entry(section, entry_id)
+            except NotFoundError:
                 continue
             seen.add(key)
             yield entry.as_dict

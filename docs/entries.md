@@ -31,7 +31,7 @@ The four sections are `hacks`, `translations`, `utilities` and `documents`. Each
 
 `iter_ids` skips an id that it already gave. It stops at the last page that the site names, or at a page with no new id. When a page has no new id but says that more pages follow, it raises `UnexpectedPageError`. It also raises it when the walk ends with fewer ids than the site states. Set `max_pages`: without it, the walk covers the whole section. `iter_entries` skips an id whose page says that the entry does not exist. Each record costs one more request.
 
-`crawl` gives each entry once. Its `seen` set holds `"<section>/<id>"` keys, so a later call with the same set skips those entries. It still requests their pages.
+`crawl` gives each entry once. Its `seen` set holds `"<section>/<id>"` keys, so a later call with the same set skips those entries. It does not request their pages.
 
 ```python
 import pyromhacking
