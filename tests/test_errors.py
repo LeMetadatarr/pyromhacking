@@ -66,6 +66,22 @@ def test_crawl_keeps_an_id_that_two_sections_use(monkeypatch, hack_html, transla
     assert seen == {"hacks/1", "hacks/2", "translations/1", "translations/2"}
 
 
+def test_crawl_does_not_request_a_seen_entry(monkeypatch, hack_html):
+    listing = "".join(f"<a href='/hacks/{i}/'>x</a>" for i in (1, 2))
+    requested = []
+
+    def get_html(path, params=None, **kwargs):
+        if path.startswith("/?page="):
+            return listing
+        requested.append(path)
+        return hack_html
+
+    monkeypatch.setattr(hacks.transport, "get_html", get_html)
+    rows = list(pyromhacking.crawl(["hacks"], seen={"hacks/1"}))
+    assert requested == ["/hacks/2/"]
+    assert [row["url"].split("/", 3)[3] for row in rows] == ["hacks/2/"]
+
+
 def test_every_request_has_a_timeout(monkeypatch):
     calls = []
 
