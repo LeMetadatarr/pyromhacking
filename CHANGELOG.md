@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.5a1](https://github.com/LeMetadatarr/pyromhacking/tree/0.0.5a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pyromhacking/compare/0.0.4a2...0.0.5a1)
+
+**Merged pull requests:**
+
+- fix: do not request an entry that crawl has already seen [\#21](https://github.com/LeMetadatarr/pyromhacking/pull/21) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.0.4a2](https://github.com/LeMetadatarr/pyromhacking/tree/0.0.4a2) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/pyromhacking/compare/0.0.4a1...0.0.4a2)
