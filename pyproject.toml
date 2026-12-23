@@ -5,10 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pyromhacking"
 dynamic = ["version"]
-description = "Python scraper / API client for romhacking.net (RHDN: ROM hacks, translations, utilities, documents)"
+description = "HTML scraper for romhacking.net (RHDN: ROM hacks, translations, utilities, documents) — no official API, best-effort selectors"
 license = { text = "Apache-2.0" }
 authors = [{ name = "JarbasAi", email = "jarbasai@mailfence.com" }]
-requires-python = ">=3.8"
+requires-python = ">=3.11"
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Internet :: WWW/HTTP :: Indexing/Search",
+    "Topic :: Games/Entertainment",
+]
 dependencies = [
     "requests",
     "beautifulsoup4",
@@ -16,10 +22,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+anon = ["anon_requests"]
 test = ["pytest"]
 
 [project.urls]
-Homepage = "https://github.com/TigreGotico/pyromhacking"
+Homepage = "https://github.com/LeMetadatarr/pyromhacking"
 
 [project.scripts]
 pyromhacking-dataset = "pyromhacking.dataset:main"
@@ -31,6 +38,8 @@ version = { attr = "pyromhacking.version.__version__" }
 include = ["pyromhacking*"]
 
 [tool.pytest.ini_options]
+# Live tests are off by default. Run them with: pytest -m live
+addopts = "-m 'not live'"
 markers = [
     "live: hits romhacking.net over the network (needs FlareSolverr); deselect with -m 'not live'",
 ]

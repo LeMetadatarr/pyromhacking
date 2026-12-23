@@ -22,20 +22,13 @@ from typing import Dict, List, Optional, Tuple
 
 from bs4 import BeautifulSoup
 
-from pyromhacking._clean import (
-    clean,
-    clean_multiline,
-    clean_or_none,
-    id_from_url,
-    parse_float,
-    parse_int,
-)
+from pyromhacking._clean import clean, clean_multiline, parse_float, parse_int
 from pyromhacking.models import (
     Credit,
     Document,
     DownloadFile,
     Hack,
-    SECTION_MODELS,
+    SearchResult,
     Translation,
     Utility,
 )
@@ -45,19 +38,52 @@ class NotFoundError(Exception):
     """Raised when an entry id does not exist (RHDN 'Error Encountered!')."""
 
 
+class UnexpectedPageError(RuntimeError):
+    """A page from which the asked data cannot be read."""
+
+
 def _soup(html: str) -> BeautifulSoup:
     return BeautifulSoup(html, "html.parser")
 
 
 def is_error_page(soup: BeautifulSoup) -> bool:
-    """True if the page is the RHDN 'does not exist' error placeholder."""
+    """True if the page is the RHDN 'does not exist' error placeholder.
+
+    Only the site's own "Error Encountered" bar counts: a block page can use
+    the same words in its text.
+    """
     if _entry_table(soup) is not None:
         return False
-    for bar in soup.find_all(class_="topbar"):
-        if "error encountered" in bar.get_text(strip=True).lower():
-            return True
-    text = soup.get_text(" ").lower()
-    return "error encountered" in text or "does not exist" in text
+    return any("error encountered" in bar.get_text(strip=True).lower()
+               for bar in soup.find_all(class_="topbar"))
+
+
+def _results_caption(soup: BeautifulSoup) -> Optional[Tuple[int, int, int]]:
+    """(from, to, total) of the caption ``(X to Y) of Z Results``."""
+    for cap in soup.find_all("caption"):
+        m = re.search(r"(?:\((\d+)\s+to\s+(\d+)\)\s+of\s+)?(\d+)\s+Results", cap.get_text())
+        if m:
+            return int(m.group(1) or 0), int(m.group(2) or 0), int(m.group(3))
+    return None
+
+
+def results_range(html: str) -> Optional[Tuple[int, int, int]]:
+    """(from, to, total) that a listing page states, or None."""
+    return _results_caption(_soup(html))
+
+
+def _check_empty(soup: BeautifulSoup, what: str) -> None:
+    """Raise unless a page without results says that there are none."""
+    caption = _results_caption(soup)
+    if caption:
+        page_from, _, total = caption
+        if total == 0 or page_from > total:
+            return
+    elif "no results" in soup.get_text(" ").lower():
+        return
+    raise UnexpectedPageError(
+        f"no {what} read: nothing matches, the site blocked the request, "
+        "or the page layout changed")
 
 
 def _entry_table(soup: BeautifulSoup):
@@ -103,13 +129,6 @@ def _row(rows: Dict[str, Tuple[str, Optional[str]]], *labels: str) -> str:
         if label in rows:
             return rows[label][0]
     return ""
-
-
-def _row_href(rows: Dict[str, Tuple[str, Optional[str]]], *labels: str) -> Optional[str]:
-    for label in labels:
-        if label in rows and rows[label][1]:
-            return rows[label][1]
-    return None
 
 
 def _authors(rows: Dict[str, Tuple[str, Optional[str]]], *labels: str) -> List[str]:
@@ -230,6 +249,10 @@ def _game(soup: BeautifulSoup) -> Tuple[str, str]:
 def _common(soup: BeautifulSoup, section: str, entry_id: str) -> dict:
     rows = _info_rows(soup)
     title, subtitle = _title_and_subtitle(soup)
+    if _entry_table(soup) is None or not title:
+        raise UnexpectedPageError(
+            f"no entry read for {section}/{entry_id}: the site blocked the request, "
+            "or the page layout changed")
     game, game_url = _game(soup)
     if not game:
         game = subtitle
@@ -349,7 +372,120 @@ def parse_listing(html: str, section: str) -> List[str]:
         if m and m.group(1) not in seen:
             seen.add(m.group(1))
             ids.append(m.group(1))
+    if not ids:
+        _check_empty(soup, f"{section} listing")
     return ids
+
+
+def parse_search_results(html: str, section: str) -> "SearchResultPage":
+    """Parse a search/listing results table into a :class:`SearchResultPage`.
+
+    The results table has a caption ``(X to Y) of Z Results`` and column
+    headers that vary by section.  This function maps whatever columns are
+    present to :class:`~pyromhacking.models.SearchResult` fields.
+
+    Returns:
+        :class:`SearchResultPage` with ``.results``, ``.total``,
+        ``.page_from``, ``.page_to``.
+    """
+    soup = _soup(html)
+    table = soup.find("table")
+    results: List[SearchResult] = []
+    total = page_from = page_to = 0
+    caption = _results_caption(soup)
+    if caption:
+        page_from, page_to, total = caption
+
+    rows = table.find_all("tr") if table else []
+    if not rows:
+        _check_empty(soup, f"{section} search result")
+        return SearchResultPage(results=results, total=total,
+                                page_from=page_from, page_to=page_to)
+
+    # Parse column headers from first row
+    header_row = rows[0]
+    headers = [clean(th.get_text()).lower()
+               for th in header_row.find_all(["th", "td"])]
+
+    col = {h: i for i, h in enumerate(headers)}
+
+    def _cell(cells, key: str, *fallbacks: str) -> str:
+        for k in (key, *fallbacks):
+            idx = col.get(k)
+            if idx is not None and idx < len(cells):
+                return clean(cells[idx].get_text())
+        return ""
+
+    pat = re.compile(rf"/{re.escape(section)}/(\d+)/?")
+    base_url = f"https://www.romhacking.net/{section}/"
+
+    for row in rows[1:]:
+        cells = row.find_all("td")
+        if not cells:
+            continue
+        # Find the section-specific link to get the entry id
+        entry_id = ""
+        title_link_url = ""
+        for a in row.find_all("a", href=True):
+            m = pat.search(a["href"])
+            if m:
+                entry_id = m.group(1)
+                title_link_url = base_url + entry_id + "/"
+                break
+        if not entry_id:
+            continue
+
+        results.append(SearchResult(
+            id=entry_id,
+            section=section,
+            url=title_link_url,
+            title=_cell(cells, "title"),
+            released_by=_cell(cells, "released by"),
+            game=_cell(cells, "original game", "game"),
+            genre=_cell(cells, "genre"),
+            platform=_cell(cells, "platform"),
+            category=_cell(cells, "category"),
+            status=_cell(cells, "status"),
+            language=_cell(cells, "lang", "language"),
+            downloads=parse_int(_cell(cells, "downloads")),
+            date=_cell(cells, "date"),
+        ))
+
+    if not results:
+        _check_empty(soup, f"{section} search result")
+    return SearchResultPage(results=results, total=total,
+                            page_from=page_from, page_to=page_to)
+
+
+class SearchResultPage:
+    """Return value from :func:`parse_search_results`."""
+
+    __slots__ = ("results", "total", "page_from", "page_to")
+
+    def __init__(
+        self,
+        results: List[SearchResult],
+        total: int,
+        page_from: int,
+        page_to: int,
+    ) -> None:
+        self.results = results
+        self.total = total
+        self.page_from = page_from
+        self.page_to = page_to
+
+    def __len__(self) -> int:
+        return len(self.results)
+
+    def __iter__(self):
+        return iter(self.results)
+
+    def __repr__(self) -> str:
+        return (
+            f"SearchResultPage(total={self.total}, "
+            f"page={self.page_from}-{self.page_to}, "
+            f"results={len(self.results)})"
+        )
 
 
 def parse_listing_next_page(html: str) -> Optional[int]:

@@ -1,55 +1,67 @@
-# Dataset
+# Records and export
+<!-- agent-hint
+covers: the fields of the records, the external ID dicts and the JSONL export
+source: pyromhacking/models.py, pyromhacking/ids.py, pyromhacking/dataset.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: entries.md
+-->
 
-`pyromhacking.dataset` builds HF-publishable JSONL datasets from romhacking.net.
-Four configs, one per catalogued section:
+## Fields
 
-| Config | Section | Notable fields |
-| --- | --- | --- |
-| `hacks` | ROM hacks | game, system, category, hack_type, genre, version |
-| `translations` | fan translations | language, game, published_by, status |
-| `utilities` | tools / patchers | os, language |
-| `documents` | guides / docs | document_type, language |
+All four records have these fields.
 
-Each row is the model's `.as_dict` plus an `xref` block — the flattened
-`romhacking_*` cross-reference keys from [`ids`](ids.md), anchored on
-(`romhacking_section`, `romhacking_id`).
+| Field | Type |
+| :--- | :--- |
+| `id`, `section`, `url`, `title` | `str` |
+| `game`, `game_url`, `system`, `category`, `version` | `str` |
+| `release_date`, `last_modified`, `status`, `description` | `str` |
+| `authors`, `images` | `list[str]` |
+| `rating` | `float` or `None` |
+| `downloads` | `int` or `None` |
+| `files` | `list[DownloadFile]` with `label` and `url` |
+| `credits` | `list[Credit]` with `contributor`, `contribution` and `listed_credit` |
 
-## CLI
+A text field that the page does not have is `""`, but `game` is an exception. `game` then holds the subtitle, or the title for the three other sections. A file `url` is the link as the page writes it, which can be a path without the host. `console` is another name for `system`.
 
-```bash
-export PYROMHACKING_FLARESOLVERR_URL=http://192.168.1.116:8191
+| Record | Added fields |
+| :--- | :--- |
+| `Hack` | `hack_type`, `genre`, `patching_information` |
+| `Translation` | `language`, `genre`, `published_by`, `game_date`, `game_description`, `patching_information` |
+| `Utility` | `os`, `language` |
+| `Document` | `document_type`, `language` |
 
-# validate on a small sample first
-python -m pyromhacking.dataset hacks --out hacks.jsonl --limit 10 --delay 2
+Each record has `as_dict`.
 
-# walk a bounded number of listing pages
-python -m pyromhacking.dataset translations --out tr.jsonl --max-pages 5
+## External IDs
 
-# every config into a directory
-python -m pyromhacking.dataset all --out romhacking_dataset --limit 5
-```
-
-The console entry point `pyromhacking-dataset` is equivalent.
-
-## Programmatic
+`entry_to_extra(entry)` gives a flat `str` to `str` dict with keys that start with `romhacking_`. `hack_to_extra`, `translation_to_extra`, `utility_to_extra` and `document_to_extra` do the same for one type. Join on `romhacking_section` and `romhacking_id` together, because the ids of the sections overlap.
 
 ```python
-from pyromhacking import dataset
+import pyromhacking
 
-for row in dataset.iter_rows("hacks", limit=10):
-    ...
-
-dataset.export_jsonl("hacks", "hacks.jsonl", limit=100)
-dataset.export_all("out_dir")
+print(pyromhacking.entry_url("hacks", "5"))
+print(pyromhacking.parse_ref("https://www.romhacking.net/translations/7/"))
+extra = pyromhacking.hack_to_extra(pyromhacking.Hack(id="5", title="Sample Hack", system="NES"))
+print(extra["romhacking_hacks_id"], extra["romhacking_system"])
 ```
 
-## Cost and politeness
+```text
+https://www.romhacking.net/hacks/5/
+('translations', '7')
+5 NES
+```
 
-Every row costs one FlareSolverr-routed fetch (listing + detail). A full export
-of all four sections is tens of thousands of requests — treat it as a homelab
-job, raise the delay (`--delay`), and validate locally with `--limit` first.
+## Export to JSONL
 
-## Provenance
+```bash
+pyromhacking-dataset hacks --out hacks.jsonl --limit 10 --delay 2
+pyromhacking-dataset all --out romhacking_dataset --limit 5 --max-pages 1 --quiet
+```
 
-Content is authored by the romhacking.net community. See
-[../PROVENANCE.md](../PROVENANCE.md) before redistributing.
+`all` writes one file for each section into the folder of `--out`. A row is `as_dict` of the record plus `xref`, the external ID dict. From Python, use `dataset.iter_rows(section, limit=None)`, `dataset.export_jsonl(section, path, limit=None)` or `dataset.export_all(folder)`.
+
+An export writes to `<path>.part` and replaces the file when it ends, so a failed export keeps the old file and leaves the `.part` file. It cannot continue a stopped run. Each row costs one request, plus the listing pages. Without `--limit` or `--max-pages` it walks the whole section.
+
+---
+[← Search](search.md) · [Home](index.md)

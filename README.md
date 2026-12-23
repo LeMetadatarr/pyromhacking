@@ -1,74 +1,74 @@
 # pyromhacking
+<!-- agent-hint
+covers: what pyromhacking is, how to install it and one first run
+source: pyromhacking/__init__.py, pyromhacking/transport.py, pyproject.toml
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: docs/index.md
+-->
 
-Python scraper / API client for [romhacking.net](https://www.romhacking.net)
-(RHDN) — the community database of ROM hacks, fan translations, patching
-utilities, and documentation.
+pyromhacking is a Python client for [romhacking.net](https://www.romhacking.net). It reads the pages of ROM hacks, fan translations, utilities and documents, and returns typed records. It searches and lists each of these four sections, and writes JSONL files. The site has no API, so the client reads HTML, and a change of the site can break it.
 
-It returns typed dataclasses for the four catalogued sections, enumerates their
-listing pages, and exports HF-publishable datasets.
+It does not download or apply patches, submit entries, or read the forum or the game pages.
 
-## FlareSolverr required
-
-romhacking.net is behind Cloudflare. Every request is routed through a
-[FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) instance — without
-one, requests resolve to a challenge page rather than data.
-
-```bash
-export PYROMHACKING_FLARESOLVERR_URL=http://192.168.1.116:8191
-```
+You are responsible for the terms of [romhacking.net](https://www.romhacking.net).
 
 ## Install
 
+You need Python 3.11 or later. pyromhacking is not on PyPI, so install from a clone.
+
 ```bash
-pip install -e .
+git clone https://github.com/LeMetadatarr/pyromhacking
+cd pyromhacking
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow .
 ```
 
-## Usage
+The site has a Cloudflare bot check. Run a [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) server and give its address:
+
+```bash
+export PYROMHACKING_FLARESOLVERR_URL=http://localhost:8191
+```
+
+## Quickstart
+
+This example runs offline: it gives the client a made-up page in place of the site.
 
 ```python
-from pyromhacking import get_hack, list_hacks, iter_entries
+import pyromhacking
+from pyromhacking import transport
 
-hack = get_hack("1")
-print(hack.title, hack.game, hack.system, hack.downloads)
+PAGE = """<div class="newsitem">
+<div class="topbar"><h2>Sample Hack</h2><div class="date">Hack of Sample Game</div></div>
+<table class="entryinfo">
+<tr><th>Released By</th><td>Ann, Bob</td></tr>
+<tr><th>Platform</th><td>NES</td></tr>
+<tr><th>Patch Version</th><td>1.0</td></tr>
+<tr><th>Downloads</th><td>1,234</td></tr>
+</table></div>"""
 
-for entry_id in list_hacks():
-    print(entry_id)
+transport.get_html = lambda path, params=None: PAGE
 
-for h in iter_entries("hacks", max_pages=2):
-    print(h)
+hack = pyromhacking.get_hack("1")
+print(hack.title, "|", hack.game, "|", hack.system, "|", hack.version)
+print(hack.authors, hack.downloads)
 ```
 
-### Sections
-
-`hacks`, `translations`, `utilities`, `documents` — fetched with
-`get_hack` / `get_translation` / `get_utility` / `get_document` or the generic
-`get_entry(section, id)`.
-
-### Dataset export
-
-```bash
-python -m pyromhacking.dataset all --out romhacking_dataset --limit 5
+```text
+Sample Hack | Sample Game | NES | 1.0
+['Ann', 'Bob'] 1234
 ```
 
 ## Documentation
 
-- [Quickstart](docs/quickstart.md)
-- [Transport / FlareSolverr](docs/transport.md)
-- [Models](docs/models.md)
-- [Listing & fetch](docs/listing.md)
-- [Cross-reference ids](docs/ids.md)
-- [Dataset](docs/dataset.md)
-
-See [`examples/`](examples) for runnable scripts and [PROVENANCE.md](PROVENANCE.md)
-for data provenance.
-
-## Tests
-
-```bash
-pytest -m "not live"     # offline, fixture-based
-PYROMHACKING_FLARESOLVERR_URL=... pytest -m live   # live smoke
-```
+| Page | What you get there |
+| :--- | :--- |
+| [Documentation index](docs/index.md) | The reading order |
+| [Fetch and list entries](docs/entries.md) | One entry, listing pages, errors, delay and proxy |
+| [Search](docs/search.md) | Filters, result pages and result fields |
+| [Records and export](docs/dataset.md) | Fields, external IDs, JSONL export |
 
 ## License
 
-Apache-2.0. Scraped content is © the romhacking.net community.
+The code is Apache-2.0. The authors of the entries on romhacking.net keep the rights to their text and files.
